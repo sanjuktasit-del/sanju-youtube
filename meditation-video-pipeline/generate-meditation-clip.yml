@@ -1,0 +1,60 @@
+name: Generate Meditation Clip
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "Image in the repo to animate (first frame)"
+        required: true
+        default: "meditation-video-pipeline/inputs/krishna-walking-beside.webp"
+      prompt:
+        description: "Describe the motion (Wan image-to-video prompt, plain natural language)"
+        required: true
+        default: "Cinematic film shot. Krishna in blue and gold with a peacock feather walks beside a tired man in simple clothes on a quiet road at dawn, golden light ahead, soft mist, trees lining the road. Both walk forward steadily together in natural realtime, robes and clothes moving with each step, golden light growing warmer. Camera: smooth steady push-in, then a controlled tracking shot alongside them at eye level, 50mm lens, shallow depth of field, film grain, warm golden-hour grade, 24fps film look. No text, no captions, no watermark."
+      duration:
+        description: "Clip length in seconds"
+        required: true
+        default: "5"
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240   # Kaggle free GPU runs can take a while; generous ceiling
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Kaggle CLI
+        run: pip install kaggle
+
+      - name: Configure Kaggle credentials
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          mkdir -p ~/.kaggle
+          echo "{\"username\":\"$KAGGLE_USERNAME\",\"key\":\"$KAGGLE_KEY\"}" > ~/.kaggle/kaggle.json
+          chmod 600 ~/.kaggle/kaggle.json
+
+      - name: Run orchestrator (push job, wait, pull clip)
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          python meditation-video-pipeline/orchestrator_i2v.py \
+            --image "${{ github.event.inputs.image }}" \
+            --prompt "${{ github.event.inputs.prompt }}" \
+            --duration "${{ github.event.inputs.duration }}" \
+            --kaggle-user "$KAGGLE_USERNAME" \
+            --slug "sanju-meditation-clip"
+
+      - name: Upload clip as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: meditation-clip
+          path: output/clip.mp4
