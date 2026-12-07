@@ -30,7 +30,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install Kaggle CLI
-        run: pip install kaggle
+        run: pip install kaggle six
 
       - name: Configure Kaggle credentials
         env:
