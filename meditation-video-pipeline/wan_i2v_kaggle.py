@@ -12,8 +12,10 @@ MODEL CHOICE (researched Dec 7, 2026 — read before changing it):
     fit Kaggle's ~29 GB system RAM either. It only fits quantized (GGUF
     Q4 ~13 GB), which diffusers cannot run natively.
   - The 5B TI2V is the same Wan family (Apache 2.0), a unified
-    text+image-to-video model: 720p @ 24 fps, diffusers class WanPipeline,
-    ~10 GB in BF16. It fits a T4 with CPU offload.
+    text+image-to-video model: 720p @ 24 fps, diffusers class
+    WanImageToVideoPipeline, ~10 GB in BF16. It fits a T4 with CPU offload.
+    (WanPipeline is text-to-video only: its __call__ has no `image`
+    argument, which is exactly the TypeError the first Kaggle run hit.)
   - Its text encoder is UMT5-XXL (11B, ~22 GB in BF16). We load it in FP8
     (~11 GB) so total RAM stays near ~21 GB, inside Kaggle's ~29 GB.
     If the FP8 load fails, we fall back to BF16 and warn (it may OOM).
@@ -26,7 +28,7 @@ Pipeline:
      release with Wan 2.2 TI2V support).
   2. Decode the input image (base64-embedded by the orchestrator) and
      centre-crop + resize it to 1280x704 (the model's native 720p size).
-  3. Load WanPipeline (TI2V-5B) with the FP8 text encoder, FP32 VAE,
+  3. Load WanImageToVideoPipeline (TI2V-5B) with the FP8 text encoder, FP32 VAE,
      sequential CPU offload, VAE slicing + tiling.
   4. Generate 121 frames @ 24 fps (~5 s) at 40 steps, guidance 5.0.
   5. Export to /kaggle/working/clip.mp4 (the orchestrator downloads it).
@@ -65,7 +67,7 @@ import os
 import traceback
 
 import torch
-from diffusers import AutoencoderKLWan, WanPipeline
+from diffusers import AutoencoderKLWan, WanImageToVideoPipeline
 from diffusers.utils import export_to_video, load_image
 from PIL import Image
 from transformers import UMT5EncoderModel
@@ -208,8 +210,8 @@ def main():
 
     text_encoder = load_text_encoder()
 
-    print("Loading WanPipeline (TI2V-5B, BF16)...")
-    pipe = WanPipeline.from_pretrained(
+    print("Loading WanImageToVideoPipeline (TI2V-5B, BF16)...")
+    pipe = WanImageToVideoPipeline.from_pretrained(
         MODEL_ID, vae=vae, text_encoder=text_encoder,
         torch_dtype=DTYPE, low_cpu_mem_usage=True,
     )
